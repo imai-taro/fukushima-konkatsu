@@ -144,17 +144,14 @@ async function playWoman(){
   sprite.classList.remove('on'); face(w,'');
   await say('', wi===0?'司会「それでは、最初のトークタイムです。どうぞ！」':'席替えの時間。次の人がやってきた。');
   sprite.classList.add('on');
-  for(qi=0;qi<w.qs.length;qi++) await ask(w, w.qs[qi]);
+  const qs=[w.qs[0], ...shuffle(w.qs.slice(1)).slice(0,2)];
+  for(qi=0;qi<qs.length;qi++) await ask(w, qs[qi]);
   const ok=cur>=LINE;
   results[wi]={name:w.name, from:w.from, score:cur, ok};
   meter();
-  if(ok){
-    face(w,'joy');
-    await say(w.name, pick(['今日、話せてよかったです。よかったら連絡先、交換しませんか？','なんだか地元に帰った気分でした。LINE交換しましょう！','また福島の話、聞かせてください。連絡先いいですか？']), `<span class="why">好感度 ${cur}点 ── 連絡先交換 成立</span>`);
-  }else{
-    face(w, cur<0?'angry':'sad');
-    await say(w.name, pick(['今日はありがとうございました。……それでは。','あ、時間ですね。楽しんでくださいね〜','お話しできてよかったです（にっこり）']), `<span class="why">好感度 ${cur}点 ── 連絡先交換ならず（${LINE}点以上で成立）</span>`);
-  }
+  const ex = ok ? 'joy' : cur>0 ? 'smile' : cur>-50 ? 'sad' : 'angry';
+  face(w, ex==='smile'?'':ex);
+  await say(w.name, w.end[ex], `<span class="why">好感度 ${cur}点 ── ${ok?'連絡先交換 成立':`連絡先交換ならず（${LINE}点以上で成立）`}</span>`);
   sprite.classList.remove('on');
   await new Promise(r=>setTimeout(r,400));
   wi++;
@@ -174,12 +171,8 @@ function ask(w,q){
         choicesEl.innerHTML='';
         cur+=c.p;
         pop.textContent=(c.p>0?'+':'')+c.p; pop.className=c.p>0?'plus':'minus'; void pop.offsetWidth; pop.classList.add('show');
-        face(w, c.p>=q.max?'joy':c.p>=15?'':c.p>-30?'sad':'angry'); if(c.p<0){sprite.classList.add('shake'); setTimeout(()=>sprite.classList.remove('shake'),450)}
-        const best=c.p>=q.max;
-        const react = best ? pick(['えっ、詳しい！うれしいです','そうそう、それです！','わかってくれる人、はじめてかも'])
-          : c.p>=15 ? pick(['そうなんです〜','あ、知ってるんですね','ふふ、そうですね'])
-          : c.p>=0 ? pick(['あ、はい……','そう……ですね','（話題が止まった）'])
-          : pick(['……。','（笑顔が固まった）','え……あ、はい……']);
+        face(w, c.p>=q.max?'joy':c.p>0?'':c.p>-30?'sad':'angry'); if(c.p<0){sprite.classList.add('shake'); setTimeout(()=>sprite.classList.remove('shake'),450)}
+        const react = c.r;
         await say(w.name, react, `<span class="why">${c.p>0?'+':''}${c.p}点　${esc(c.why)}</span>`);
         res();
       };
