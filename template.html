@@ -185,7 +185,7 @@ async function playWoman(){
   sprite.classList.remove('on'); face(w,'');
   await say('', w.rare?'……あまり見かけない雰囲気の人がやってきた。':wi===0?'司会「それでは、最初のトークタイムです。どうぞ！」':'席替えの時間。次の人がやってきた。');
   sprite.classList.add('on');
-  const qs=[w.qs[0], ...shuffle([pick(w.qs.slice(1)), pick(w.cq)])];
+  const qs=w.gamble?[w.qs[0], ...shuffle(w.qs.slice(1)).slice(0,2)]:[w.qs[0], ...shuffle([pick(w.qs.slice(1)), pick(w.cq)])];
   for(const q of qs) await ask(w,q);
   const ok=cur>=LINE;
   results[wi]={w, name:w.name, from:w.from, score:cur, ok};

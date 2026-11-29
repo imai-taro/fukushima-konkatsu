@@ -4,6 +4,19 @@ d = json.load(open('scenario.json', encoding='utf-8'))
 common = json.load(open('common.json', encoding='utf-8'))['common']
 
 d['women'] = [w for w in d['women'] if os.path.exists(w['img'])]
+# 試作：賭け台本があれば差し替える
+import glob
+for f in glob.glob('gamble/gamble_*.json'):
+    g = json.load(open(f, encoding='utf-8'))
+    for q in g['qs'] + [g['kokuhaku']]:
+        k = {c['kind']: c['p'] for c in q['choices']}
+        assert sorted(k) == ['hit', 'miss', 'safe', 'trap'], (f, q['line'])
+        assert k['hit'] == 20 and k['safe'] == 9 and k['trap'] <= -24 and -15 <= k['miss'] <= -5, (f, q['line'], k)
+    assert len(g['qs']) == 10, f
+    for w in d['women']:
+        if w['id'] == g['id']:
+            w.update(qs=g['qs'], kokuhaku=g['kokuhaku'], end=g['end'], gamble=True)
+            print('賭け台本に差し替え', w['name'])
 print('使う人数', len(d['women']), '（うちレア', sum(1 for w in d['women'] if w.get('rare')), '）')
 ids = {w['id'] for w in d['women']}
 
