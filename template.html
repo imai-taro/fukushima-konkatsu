@@ -225,6 +225,7 @@ function ask(w,q,opt={}){
         if(!opt.noScore){cur+=c.p; popNum(c.p)}
         note(w,c.t,c.p);
         face(w, c.p>=q.max?'joy':c.p>0?'':c.p>-30?'sad':'angry'); if(c.p<0) shake();
+        if(opt.override){face(w,'angry'); shake(); await say(w.name, opt.override); res(c); return}
         await say(w.name, c.r, opt.noScore?'':`<span class="why">${c.p>0?'+':''}${c.p}点　${esc(c.why)}</span>`);
         res(c);
       };
@@ -233,6 +234,24 @@ function ask(w,q,opt={}){
   });
 }
 
+const CURSE={
+ yamada:'……郡山の橋本さんとも、交換してましたよね。見てましたから。福島市と郡山、両方はないです',
+ sato:'……福島市の高橋さんとも交換してましたよね？ 郡山と福島市を両天秤って、いちばんやっちゃダメなやつです！',
+ watanabe:'福島市と郡山、両方の方と交換されていましたね。……中通りのことは、中通りでどうぞ。ならぬものは、ならぬのです',
+ suzuki:'てか、福島市と郡山の両方と交換してたでしょ。中通りの綱引きに、いわきを巻き込まないでくれる？',
+ endo:'……福島市と郡山、両方と交換されてましたよね。二股の方は、この関所をお通しできません',
+ sukagawa:'福島市と郡山、両方と交換してたの見ちゃいました。……怪獣同士の戦いに、巻き込まれたくないです！',
+ minamisoma:'福島市と郡山、両陣営と通じておられましたね。……二心ある方とは、馬を並べられません',
+ date:'福島市と郡山、両方と交換してたでしょ。……伊達って、そういう意味じゃないから',
+ nihonmatsu:'福島市と郡山、両方の方と……。ほんとの空は、ひとつしかないんですよ',
+ kitakata:'福島市と郡山、両方と交換してましたよね？ ……ラーメンのおかわりはいいけど、そういうおかわりはダメです',
+ soma:'福島市と郡山、両方と交換してたよね。海の女は、そういうのすぐ分かるんだから',
+ tamura:'福島市と郡山の方とも……。星座はきれいだけど、二股の線は引けないんです',
+ motomiya:'いや、福島市と郡山の両方と交換してましたよね！？ 本宮はちょうどその間なんで、全部見えてるんですよ！',
+ inawashiro:'福島市と郡山、両方と交換してましたよね。……二兎を追う者は一兎も得ず。部活で習いました',
+ shimogo:'福島市と郡山の方、どちらとも……。都会の方は、そういうものなのでしょうか',
+};
+const CURSE_WHY='福島市と郡山市、両方の人と連絡先を交換すると、告白はどうやっても通らない。県内の二大都市を両天秤にかけた罪は重い';
 function choose(labels){
   return new Promise(res=>{
     choicesEl.innerHTML='';
@@ -252,11 +271,12 @@ async function kokuhaku(){
       const w=oks[i].w;
       sprite.classList.remove('on'); face(w,''); await sleep(200); sprite.classList.add('on');
       await say(w.name, 'あ……来てくれたんですね。最後にひとつ、聞いてもいいですか？');
-      const c=await ask(w, w.kokuhaku, {noTimer:true, noScore:true});
-      const ok=c.p>=w.kokuhaku.max;
-      koku={name:w.name, from:w.from, ok};
-      face(w, ok?'joy':c.p>-30?'sad':'angry');
-      await say('', ok?`${w.name}と、お付き合いすることになった。`:`${w.name}には、やんわり断られてしまった。`, `<span class="why">${esc(c.why)}</span>`);
+      const cursed=['yamada','sato'].every(id=>results.some(r=>r.ok&&r.w.id===id));
+      const c=await ask(w, w.kokuhaku, {noTimer:true, noScore:true, override:cursed?CURSE[w.id]:null});
+      const ok=!cursed&&c.p>=w.kokuhaku.max;
+      koku={name:w.name, from:w.from, ok, cursed};
+      if(!cursed) face(w, ok?'joy':c.p>-30?'sad':'angry');
+      await say('', ok?`${w.name}と、お付き合いすることになった。`:cursed?'福島市と郡山の両方に手を出したことが、バレていた。':`${w.name}には、やんわり断られてしまった。`, `<span class="why">${esc(cursed?CURSE_WHY:c.why)}</span>`);
       sprite.classList.remove('on'); await sleep(400);
     }
   }
@@ -273,12 +293,12 @@ function finish(){
   const got=zload(); fresh=results.filter(r=>r.ok&&!got.includes(r.w.id)).map(r=>r.w.id); zsave([...got,...fresh]);
   $('okNum').textContent=n; $('rankName').textContent=rank(n);
   $('resList').innerHTML=results.map(r=>`<li><span>${r.name}（${r.from}）${r.w.rare?' ★レア':''}</span><span class="${r.ok?'ok':'ng'}">${r.score}点 ${r.ok?'交換成立':'ならず'}</span></li>`).join('');
-  $('kokuRes').textContent=koku?(koku.ok?`告白成功 ── ${koku.name}（${koku.from}）とお付き合いスタート`:`告白は玉砕 ── ${koku.name}（${koku.from}）`):'';
+  $('kokuRes').textContent=koku?(koku.ok?`告白成功 ── ${koku.name}（${koku.from}）とお付き合いスタート`:(koku.cursed?'告白は玉砕 ── 福島市と郡山の両方に手を出したのがバレた':`告白は玉砕 ── ${koku.name}（${koku.from}）`)):'';
   $('worst').textContent=worst&&worst.p<0?`今日いちばんの失言：「${worst.t}」（${worst.name}に ${worst.p}点）`:'';
   zrender('zukan2','zcount2');
   const url=location.href.split('#')[0].split('?')[0];
   let text=`福島県 婚活地元トークで ${n}/3人と連絡先交換しました【${rank(n)}】`;
-  if(koku) text+=koku.ok?`\n${koku.from}の${koku.name}に告白して成功！`:`\n${koku.from}の${koku.name}に告白して玉砕`;
+  if(koku) text+=koku.ok?`\n${koku.from}の${koku.name}に告白して成功！`:(koku.cursed?'\n福島市と郡山の両方に手を出して、告白が玉砕しました':`\n${koku.from}の${koku.name}に告白して玉砕`);
   if(worst&&worst.p<0) text+=`\n最悪の一言：「${worst.t}」で${worst.name}を${worst.p<=-30?'怒らせました':'がっかりさせました'}`;
   $('xpost').href=`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
   document.querySelector('.credit').classList.remove('hidden'); $('end').classList.remove('hidden');
