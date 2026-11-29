@@ -21,7 +21,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #sprite{position:absolute;left:50%;bottom:0;height:88%;transform:translateX(-50%);opacity:0;transition:opacity .5s,transform .5s,filter .4s;z-index:1;pointer-events:none}
 #sprite.on{opacity:1}
 #sprite.shake{animation:shake .4s}
-#sprite.cold{filter:saturate(.4) brightness(.8)}
 @keyframes shake{0%,100%{transform:translateX(-50%)}25%{transform:translateX(calc(-50% - 10px))}75%{transform:translateX(calc(-50% + 10px))}}
 #hud{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:12px 18px;z-index:3;font-size:14px;letter-spacing:.04em;text-shadow:0 1px 3px rgba(0,0,0,.8)}
 #hud .who{font-weight:600}
@@ -142,7 +141,7 @@ async function playWoman(){
   $('hud').classList.remove('hidden');
   $('who').textContent=`${wi+1}人目 / ${SC.women.length}人`;
   meter();
-  sprite.classList.remove('on','cold'); sprite.src=w.img;
+  sprite.classList.remove('on'); face(w,'');
   await say('', wi===0?'司会「それでは、最初のトークタイムです。どうぞ！」':'席替えの時間。次の人がやってきた。');
   sprite.classList.add('on');
   for(qi=0;qi<w.qs.length;qi++) await ask(w, w.qs[qi]);
@@ -150,9 +149,10 @@ async function playWoman(){
   results[wi]={name:w.name, from:w.from, score:cur, ok};
   meter();
   if(ok){
+    face(w,'joy');
     await say(w.name, pick(['今日、話せてよかったです。よかったら連絡先、交換しませんか？','なんだか地元に帰った気分でした。LINE交換しましょう！','また福島の話、聞かせてください。連絡先いいですか？']), `<span class="why">好感度 ${cur}点 ── 連絡先交換 成立</span>`);
   }else{
-    sprite.classList.add('cold');
+    face(w, cur<0?'angry':'sad');
     await say(w.name, pick(['今日はありがとうございました。……それでは。','あ、時間ですね。楽しんでくださいね〜','お話しできてよかったです（にっこり）']), `<span class="why">好感度 ${cur}点 ── 連絡先交換ならず（${LINE}点以上で成立）</span>`);
   }
   sprite.classList.remove('on');
@@ -164,7 +164,7 @@ function pick(a){return a[Math.random()*a.length|0]}
 
 function ask(w,q){
   return new Promise(async res=>{
-    sprite.classList.remove('cold');
+    face(w,'');
     await say(w.name, q.line);
     nextEl.style.visibility='hidden'; waiting=null;
     choicesEl.innerHTML='';
@@ -174,7 +174,7 @@ function ask(w,q){
         choicesEl.innerHTML='';
         cur+=c.p;
         pop.textContent=(c.p>0?'+':'')+c.p; pop.className=c.p>0?'plus':'minus'; void pop.offsetWidth; pop.classList.add('show');
-        if(c.p<0){sprite.classList.add('shake','cold'); setTimeout(()=>sprite.classList.remove('shake'),450)}
+        face(w, c.p>=q.max?'joy':c.p>=15?'':c.p>-30?'sad':'angry'); if(c.p<0){sprite.classList.add('shake'); setTimeout(()=>sprite.classList.remove('shake'),450)}
         const best=c.p>=q.max;
         const react = best ? pick(['えっ、詳しい！うれしいです','そうそう、それです！','わかってくれる人、はじめてかも'])
           : c.p>=15 ? pick(['そうなんです〜','あ、知ってるんですね','ふふ、そうですね'])
@@ -203,7 +203,8 @@ function start(){
   wi=0; results=[]; document.querySelector('.credit').classList.add('hidden'); $('title').classList.add('hidden'); $('end').classList.add('hidden'); playWoman();
 }
 $('startBtn').onclick=start; $('againBtn').onclick=start;
-SC.women.forEach(w=>{const i=new Image(); i.src=w.img});
+function face(w,v){sprite.src=v?w.img.replace('.webp','_'+v+'.webp'):w.img}
+SC.women.forEach(w=>['','joy','sad','angry'].forEach(v=>{const i=new Image(); i.src=v?w.img.replace('.webp','_'+v+'.webp'):w.img}));
 </script>
 </body>
 </html>
