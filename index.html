@@ -352,7 +352,7 @@ function start(){
   if(rare.length&&Math.random()<RARE_RATE) reg[slots[0]]=pick(rare);
   const force=/[?&]tadami(?![\w])/.test(location.search);
   if(P.hid.length&&(force||unlocked()&&Math.random()<HIDDEN_RATE)) reg[slots[1]]=pick(P.hid);
-  cast=reg;
+  cast=/[?&]rare(?![\w])/.test(location.search)?shuffle([...P.rare,...P.hid]).slice(0,3):reg;
   document.querySelector('.credit').classList.add('hidden'); $('title').classList.add('hidden'); $('end').classList.add('hidden'); playWoman();
 }
 $('startBtn').onclick=start; $('againBtn').onclick=start;
