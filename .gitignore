@@ -2,3 +2,7 @@ img/src/
 build/
 verify*.json
 __pycache__/
+docs/
+new5.json
+surnames.json
+make_xlsx.py

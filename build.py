@@ -1,6 +1,9 @@
 import json
 t=open('template.html',encoding='utf-8').read()
 d=json.load(open('scenario.json',encoding='utf-8'))
+import os
+d['women']=[w for w in d['women'] if os.path.exists(w['img'])]
+print('使う人数',len(d['women']))
 for w in d['women']:
     for q in w['qs']:
         assert max(c['p'] for c in q['choices'])==20, q['line']

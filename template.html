@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>福島県 婚活地元トーク</title>
-<meta name="description" content="婚活パーティーで出会った福島県の5人と地元トーク。返しの一言で好感度が決まる。">
+<meta name="description" content="婚活パーティーで出会った福島県出身の女性と地元トーク。返しの一言で好感度が決まる。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="福島県 婚活地元トーク">
-<meta property="og:description" content="その返し、地元民にはバレてます。5人と話して、何人と連絡先交換できる？">
+<meta property="og:description" content="その返し、地元民にはバレてます。3人と話して、何人と連絡先交換できる？">
 <meta property="og:url" content="https://imai-taro.github.io/fukushima-konkatsu/">
 <meta property="og:image" content="https://imai-taro.github.io/fukushima-konkatsu/ogp.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -90,7 +90,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
       <div class="k">FUKUSHIMA KONKATSU TALK</div>
       <h1>福島県<br>婚活地元トーク</h1>
       <div class="rule"></div>
-      <p>婚活パーティーで、福島県出身の5人と話します。<br>地元の話題にどう返すかで好感度が決まります。<br>1人3問・60点以上で連絡先交換。</p>
+      <p>婚活パーティーで、福島県出身の3人と話します（毎回ランダム）。<br>地元の話題にどう返すかで好感度が決まります。<br>1人3問・60点以上で連絡先交換。</p>
       <button class="btn" id="startBtn">会場に入る</button>
     </div>
   </div>
@@ -99,7 +99,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     <div class="card">
       <div class="k">RESULT</div>
       <h2 id="rankName"></h2>
-      <div class="big"><span id="okNum">0</span><small>/ 5人と連絡先交換</small></div>
+      <div class="big"><span id="okNum">0</span><small>/ 3人と連絡先交換</small></div>
       <ul class="list" id="resList"></ul>
       <a class="btn" id="xpost" target="_blank" rel="noopener">Xで結果を投稿</a>
       <div><button class="btn ghost" id="againBtn">もう一度</button></div>
@@ -112,7 +112,7 @@ const SC = __SCENARIO__;
 const LINE = 60;
 const $ = id => document.getElementById(id);
 const sprite=$('sprite'), box=$('box'), nameEl=$('name'), textEl=$('text'), nextEl=$('next'), choicesEl=$('choices'), pop=$('pop');
-let wi=0, qi=0, cur=0, results=[], waiting=null, typing=null;
+let cast=[], wi=0, qi=0, cur=0, results=[], waiting=null, typing=null;
 
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
 
@@ -133,13 +133,13 @@ box.addEventListener('click',()=>waiting&&waiting());
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&waiting){e.preventDefault();waiting()}});
 
 function meter(){
-  $('meter').innerHTML=SC.women.map((w,i)=>`<i class="${results[i]==null?'':results[i].ok?'ok':'ng'}"></i>`).join('');
+  $('meter').innerHTML=cast.map((w,i)=>`<i class="${results[i]==null?'':results[i].ok?'ok':'ng'}"></i>`).join('');
 }
 
 async function playWoman(){
-  const w=SC.women[wi]; cur=0;
+  const w=cast[wi]; cur=0;
   $('hud').classList.remove('hidden');
-  $('who').textContent=`${wi+1}人目 / ${SC.women.length}人`;
+  $('who').textContent=`${wi+1}人目 / ${cast.length}人`;
   meter();
   sprite.classList.remove('on'); face(w,'');
   await say('', wi===0?'司会「それでは、最初のトークタイムです。どうぞ！」':'席替えの時間。次の人がやってきた。');
@@ -155,7 +155,7 @@ async function playWoman(){
   sprite.classList.remove('on');
   await new Promise(r=>setTimeout(r,400));
   wi++;
-  if(wi<SC.women.length) playWoman(); else finish();
+  if(wi<cast.length) playWoman(); else finish();
 }
 function pick(a){return a[Math.random()*a.length|0]}
 
@@ -181,19 +181,19 @@ function ask(w,q){
   });
 }
 
-function rank(n){return ['壁の花','顔見知り止まり','ちょっと地元通','頼れる地元通','福島マスター','伝説の婚活王'][n]}
+function rank(n){return ['壁の花','顔見知り止まり','頼れる地元通','伝説の婚活王'][n]}
 function finish(){
-  $('hud').classList.add('hidden'); box.classList.add('hidden');
+  $('hud').classList.add('hidden'); box.classList.add('hidden'); pop.className='';
   const n=results.filter(r=>r.ok).length;
   $('okNum').textContent=n; $('rankName').textContent=rank(n);
   $('resList').innerHTML=results.map(r=>`<li><span>${r.name}（${r.from}）</span><span class="${r.ok?'ok':'ng'}">${r.score}点 ${r.ok?'交換成立':'ならず'}</span></li>`).join('');
   const url=location.href.split('#')[0].split('?')[0];
-  const text=`福島県 婚活地元トークで ${n}/5人と連絡先交換しました【${rank(n)}】`;
+  const text=`福島県 婚活地元トークで ${n}/3人と連絡先交換しました【${rank(n)}】`;
   $('xpost').href=`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
   document.querySelector('.credit').classList.remove('hidden'); $('end').classList.remove('hidden');
 }
 function start(){
-  wi=0; results=[]; document.querySelector('.credit').classList.add('hidden'); $('title').classList.add('hidden'); $('end').classList.add('hidden'); playWoman();
+  wi=0; results=[]; cast=shuffle(SC.women).slice(0,3); document.querySelector('.credit').classList.add('hidden'); $('title').classList.add('hidden'); $('end').classList.add('hidden'); playWoman();
 }
 $('startBtn').onclick=start; $('againBtn').onclick=start;
 function face(w,v){sprite.src=v?w.img.replace('.webp','_'+v+'.webp'):w.img}
