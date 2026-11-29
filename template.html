@@ -271,7 +271,7 @@ async function kokuhaku(){
       const w=oks[i].w;
       sprite.classList.remove('on'); face(w,''); await sleep(200); sprite.classList.add('on');
       await say(w.name, 'あ……来てくれたんですね。最後にひとつ、聞いてもいいですか？');
-      const cursed=['yamada','sato'].every(id=>results.some(r=>r.ok&&r.w.id===id));
+      const cursed=['yamada','sato'].includes(w.id)&&['yamada','sato'].every(id=>results.some(r=>r.ok&&r.w.id===id));
       const c=await ask(w, w.kokuhaku, {noTimer:true, noScore:true, override:cursed?CURSE[w.id]:null});
       const ok=!cursed&&c.p>=w.kokuhaku.max;
       koku={name:w.name, from:w.from, ok, cursed};
