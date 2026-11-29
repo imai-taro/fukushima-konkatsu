@@ -55,6 +55,18 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .list{list-style:none;margin:18px 0 0;text-align:left;font-size:15px}
 .list li{display:flex;justify-content:space-between;gap:12px;padding:8px 2px;border-bottom:1px solid rgba(226,201,143,.25)}
 .list .ok{color:#FFB8C6}.list .ng{color:var(--sub)}
+.tbar{height:5px;border-radius:3px;background:rgba(255,255,255,.28);overflow:hidden;margin-bottom:2px}
+.tbar i{display:block;height:100%;background:var(--gold);transform-origin:left;animation:tbar 10s linear forwards}
+.tbar.late i{background:var(--accent)}
+@keyframes tbar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+.zukan{margin-top:16px;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;font-size:11.5px;line-height:1.4}
+.zukan span{border:1px solid rgba(226,201,143,.3);border-radius:6px;padding:6px 2px;color:rgba(201,192,174,.6)}
+.zukan span.got{color:#FFD3DC;border-color:#E8607A;background:rgba(232,96,122,.12)}
+.zukan span.rare{border-style:dashed}
+.zukan span.new{box-shadow:0 0 0 2px var(--gold)}
+.zcount{margin-top:20px;font-size:13px;color:var(--gold);letter-spacing:.06em}
+.note{margin-top:14px;font-size:14px;line-height:1.7;color:var(--ink)}
+.note.worst{color:var(--sub);font-size:13px}
 .hidden{display:none!important}
 .credit{position:absolute;right:10px;bottom:4px;font-size:10px;color:rgba(255,255,255,.5);z-index:2}
 @media (max-width:820px){
@@ -68,6 +80,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   .card h1{font-size:34px}
   .big{font-size:56px}
   #pop{font-size:48px}
+  .zukan{font-size:10px;gap:4px}
+  .zukan span{padding:5px 1px}
+  .list{font-size:13.5px}
 }
 @media (max-height:620px) and (min-width:821px){
   #box{min-height:120px;padding:20px 36px 16px}
@@ -90,8 +105,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
       <div class="k">FUKUSHIMA KONKATSU TALK</div>
       <h1>福島県<br>婚活地元トーク</h1>
       <div class="rule"></div>
-      <p>婚活パーティーで、福島県出身の3人と話します（毎回ランダム）。<br>地元の話題にどう返すかで好感度が決まります。<br>1人3問・60点以上で連絡先交換。</p>
+      <p>婚活パーティーで、福島県出身の3人と話します（毎回ランダム）。<br>地元の話題にどう返すかで好感度が決まります。<br>同じ返しでも、相手によって喜ばれたり地雷だったり。<br>1人3問・答えは10秒以内・60点以上で連絡先交換。<br>最後は告白タイム。</p>
       <button class="btn" id="startBtn">会場に入る</button>
+      <div class="zcount" id="zcount"></div>
+      <div class="zukan" id="zukan"></div>
     </div>
   </div>
 
@@ -101,6 +118,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
       <h2 id="rankName"></h2>
       <div class="big"><span id="okNum">0</span><small>/ 3人と連絡先交換</small></div>
       <ul class="list" id="resList"></ul>
+      <p class="note" id="kokuRes"></p>
+      <p class="note worst" id="worst"></p>
+      <div class="zcount" id="zcount2"></div>
+      <div class="zukan" id="zukan2"></div>
       <a class="btn" id="xpost" target="_blank" rel="noopener">Xで結果を投稿</a>
       <div><button class="btn ghost" id="againBtn">もう一度</button></div>
     </div>
@@ -109,12 +130,15 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 </div>
 <script>
 const SC = __SCENARIO__;
-const LINE = 60;
+const LINE = 60, LIMIT = 10, TIMEOUT_P = -10, RARE_RATE = 0.2, ZKEY = 'fkk_zukan_v1';
 const $ = id => document.getElementById(id);
 const sprite=$('sprite'), box=$('box'), nameEl=$('name'), textEl=$('text'), nextEl=$('next'), choicesEl=$('choices'), pop=$('pop');
-let cast=[], wi=0, qi=0, cur=0, results=[], waiting=null, typing=null;
+let cast=[], wi=0, cur=0, results=[], waiting=null, typing=null, worst=null, koku=null, fresh=[];
 
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+function pick(a){return a[Math.random()*a.length|0]}
+function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 function say(name, text, html){
   return new Promise(res=>{
@@ -128,13 +152,30 @@ function say(name, text, html){
     waiting=()=>done();
   });
 }
-function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 box.addEventListener('click',()=>waiting&&waiting());
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&waiting){e.preventDefault();waiting()}});
+
+// ---- 図鑑（連絡先を交換した人をブラウザに記録）----
+function zload(){try{return JSON.parse(localStorage.getItem(ZKEY))||[]}catch(e){return []}}
+function zsave(a){try{localStorage.setItem(ZKEY,JSON.stringify(a))}catch(e){}}
+function zrender(gridId,countId){
+  const got=zload(), reg=SC.women.filter(w=>!w.rare), rare=SC.women.filter(w=>w.rare);
+  const n=reg.filter(w=>got.includes(w.id)).length, nr=rare.filter(w=>got.includes(w.id)).length;
+  $(countId).textContent=`連絡先帳 ${n} / ${reg.length}人`+(nr?`　＋レア ${nr}人`:'');
+  $(gridId).innerHTML=[...reg,...rare].map(w=>{
+    const g=got.includes(w.id);
+    if(w.rare&&!g) return `<span class="rare">？？？</span>`;
+    return `<span class="${g?'got':''}${w.rare?' rare':''}${fresh.includes(w.id)?' new':''}">${g?w.name:'？？？'}<br>${w.from}</span>`;
+  }).join('');
+}
 
 function meter(){
   $('meter').innerHTML=cast.map((w,i)=>`<i class="${results[i]==null?'':results[i].ok?'ok':'ng'}"></i>`).join('');
 }
+function face(w,v){sprite.src=v?w.img.replace('.webp','_'+v+'.webp'):w.img}
+function popNum(p){pop.textContent=(p>0?'+':'')+p; pop.className=p>0?'plus':'minus'; void pop.offsetWidth; pop.classList.add('show')}
+function shake(){sprite.classList.add('shake'); setTimeout(()=>sprite.classList.remove('shake'),450)}
+function note(w,t,p){if(!worst||p<worst.p) worst={name:w.name,t,p}}
 
 async function playWoman(){
   const w=cast[wi]; cur=0;
@@ -142,61 +183,115 @@ async function playWoman(){
   $('who').textContent=`${wi+1}人目 / ${cast.length}人`;
   meter();
   sprite.classList.remove('on'); face(w,'');
-  await say('', wi===0?'司会「それでは、最初のトークタイムです。どうぞ！」':'席替えの時間。次の人がやってきた。');
+  await say('', w.rare?'……あまり見かけない雰囲気の人がやってきた。':wi===0?'司会「それでは、最初のトークタイムです。どうぞ！」':'席替えの時間。次の人がやってきた。');
   sprite.classList.add('on');
-  const qs=[w.qs[0], ...shuffle(w.qs.slice(1)).slice(0,2)];
-  for(qi=0;qi<qs.length;qi++) await ask(w, qs[qi]);
+  const qs=[w.qs[0], ...shuffle([pick(w.qs.slice(1)), pick(w.cq)])];
+  for(const q of qs) await ask(w,q);
   const ok=cur>=LINE;
-  results[wi]={name:w.name, from:w.from, score:cur, ok};
+  results[wi]={w, name:w.name, from:w.from, score:cur, ok};
   meter();
   const ex = ok ? 'joy' : cur>0 ? 'smile' : cur>-50 ? 'sad' : 'angry';
   face(w, ex==='smile'?'':ex);
   await say(w.name, w.end[ex], `<span class="why">好感度 ${cur}点 ── ${ok?'連絡先交換 成立':`連絡先交換ならず（${LINE}点以上で成立）`}</span>`);
   sprite.classList.remove('on');
-  await new Promise(r=>setTimeout(r,400));
+  await sleep(400);
   wi++;
-  if(wi<cast.length) playWoman(); else finish();
+  if(wi<cast.length) playWoman(); else kokuhaku();
 }
-function pick(a){return a[Math.random()*a.length|0]}
 
-function ask(w,q){
+function ask(w,q,opt={}){
   return new Promise(async res=>{
     face(w,'');
     await say(w.name, q.line);
     nextEl.style.visibility='hidden'; waiting=null;
     choicesEl.innerHTML='';
+    let timer=null, late=null;
+    if(!opt.noTimer){
+      const bar=document.createElement('div'); bar.className='tbar'; bar.innerHTML='<i></i>'; choicesEl.appendChild(bar);
+      late=setTimeout(()=>bar.classList.add('late'),(LIMIT-3)*1000);
+      timer=setTimeout(async()=>{
+        choicesEl.innerHTML=''; clearTimeout(late);
+        cur+=TIMEOUT_P; popNum(TIMEOUT_P); face(w,'sad'); shake();
+        note(w,'……（無言）',TIMEOUT_P);
+        await say(w.name, pick(['……あの、聞いてます？','……えっと、緊張してます？','……（気まずい沈黙が流れた）']), `<span class="why">${TIMEOUT_P}点　時間切れ。会話の間が空きすぎた</span>`);
+        res(null);
+      },LIMIT*1000);
+    }
     shuffle(q.choices).forEach(c=>{
       const b=document.createElement('button'); b.textContent=`「${c.t}」`;
       b.onclick=async()=>{
+        clearTimeout(timer); clearTimeout(late);
         choicesEl.innerHTML='';
-        cur+=c.p;
-        pop.textContent=(c.p>0?'+':'')+c.p; pop.className=c.p>0?'plus':'minus'; void pop.offsetWidth; pop.classList.add('show');
-        face(w, c.p>=q.max?'joy':c.p>0?'':c.p>-30?'sad':'angry'); if(c.p<0){sprite.classList.add('shake'); setTimeout(()=>sprite.classList.remove('shake'),450)}
-        const react = c.r;
-        await say(w.name, react, `<span class="why">${c.p>0?'+':''}${c.p}点　${esc(c.why)}</span>`);
-        res();
+        if(!opt.noScore){cur+=c.p; popNum(c.p)}
+        note(w,c.t,c.p);
+        face(w, c.p>=q.max?'joy':c.p>0?'':c.p>-30?'sad':'angry'); if(c.p<0) shake();
+        await say(w.name, c.r, opt.noScore?'':`<span class="why">${c.p>0?'+':''}${c.p}点　${esc(c.why)}</span>`);
+        res(c);
       };
       choicesEl.appendChild(b);
     });
   });
 }
 
-function rank(n){return ['壁の花','顔見知り止まり','頼れる地元通','伝説の婚活王'][n]}
+function choose(labels){
+  return new Promise(res=>{
+    choicesEl.innerHTML='';
+    labels.forEach((l,i)=>{const b=document.createElement('button'); b.textContent=l; b.onclick=()=>{choicesEl.innerHTML=''; res(i)}; choicesEl.appendChild(b)});
+  });
+}
+
+async function kokuhaku(){
+  koku=null;
+  const oks=results.filter(r=>r.ok);
+  $('hud').classList.add('hidden');
+  if(oks.length){
+    await say('', '司会「最後に、告白タイムです！連絡先を交換した方の中から、気になる方にもう一度声をかけてください」');
+    nextEl.style.visibility='hidden'; waiting=null;
+    const i=await choose([...oks.map(r=>`${r.name}（${r.from}）に告白する`),'今日は告白しないでおく']);
+    if(i<oks.length){
+      const w=oks[i].w;
+      sprite.classList.remove('on'); face(w,''); await sleep(200); sprite.classList.add('on');
+      await say(w.name, 'あ……来てくれたんですね。最後にひとつ、聞いてもいいですか？');
+      const c=await ask(w, w.kokuhaku, {noTimer:true, noScore:true});
+      const ok=c.p>=w.kokuhaku.max;
+      koku={name:w.name, from:w.from, ok};
+      face(w, ok?'joy':c.p>-30?'sad':'angry');
+      await say('', ok?`${w.name}と、お付き合いすることになった。`:`${w.name}には、やんわり断られてしまった。`, `<span class="why">${esc(c.why)}</span>`);
+      sprite.classList.remove('on'); await sleep(400);
+    }
+  }
+  finish();
+}
+
+function rank(n){
+  if(koku&&koku.ok) return n===3?'伝説の婚活王':'恋が実った地元通';
+  return ['壁の花','顔見知り止まり','頼れる地元通','伝説の婚活王'][n];
+}
 function finish(){
-  $('hud').classList.add('hidden'); box.classList.add('hidden'); pop.className='';
+  $('hud').classList.add('hidden'); box.classList.add('hidden'); pop.className=''; choicesEl.innerHTML='';
   const n=results.filter(r=>r.ok).length;
+  const got=zload(); fresh=results.filter(r=>r.ok&&!got.includes(r.w.id)).map(r=>r.w.id); zsave([...got,...fresh]);
   $('okNum').textContent=n; $('rankName').textContent=rank(n);
-  $('resList').innerHTML=results.map(r=>`<li><span>${r.name}（${r.from}）</span><span class="${r.ok?'ok':'ng'}">${r.score}点 ${r.ok?'交換成立':'ならず'}</span></li>`).join('');
+  $('resList').innerHTML=results.map(r=>`<li><span>${r.name}（${r.from}）${r.w.rare?' ★レア':''}</span><span class="${r.ok?'ok':'ng'}">${r.score}点 ${r.ok?'交換成立':'ならず'}</span></li>`).join('');
+  $('kokuRes').textContent=koku?(koku.ok?`告白成功 ── ${koku.name}（${koku.from}）とお付き合いスタート`:`告白は玉砕 ── ${koku.name}（${koku.from}）`):'';
+  $('worst').textContent=worst&&worst.p<0?`今日いちばんの失言：「${worst.t}」（${worst.name}に ${worst.p}点）`:'';
+  zrender('zukan2','zcount2');
   const url=location.href.split('#')[0].split('?')[0];
-  const text=`福島県 婚活地元トークで ${n}/3人と連絡先交換しました【${rank(n)}】`;
+  let text=`福島県 婚活地元トークで ${n}/3人と連絡先交換しました【${rank(n)}】`;
+  if(koku) text+=koku.ok?`\n${koku.from}の${koku.name}に告白して成功！`:`\n${koku.from}の${koku.name}に告白して玉砕`;
+  if(worst&&worst.p<0) text+=`\n最悪の一言：「${worst.t}」で${worst.name}を${worst.p<=-30?'怒らせました':'がっかりさせました'}`;
   $('xpost').href=`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
   document.querySelector('.credit').classList.remove('hidden'); $('end').classList.remove('hidden');
 }
 function start(){
-  wi=0; results=[]; cast=shuffle(SC.women).slice(0,3); document.querySelector('.credit').classList.add('hidden'); $('title').classList.add('hidden'); $('end').classList.add('hidden'); playWoman();
+  wi=0; results=[]; worst=null; koku=null; fresh=[];
+  const reg=shuffle(SC.women.filter(w=>!w.rare)).slice(0,3), rare=SC.women.filter(w=>w.rare);
+  if(rare.length&&Math.random()<RARE_RATE) reg[Math.random()*3|0]=pick(rare);
+  cast=reg;
+  document.querySelector('.credit').classList.add('hidden'); $('title').classList.add('hidden'); $('end').classList.add('hidden'); playWoman();
 }
 $('startBtn').onclick=start; $('againBtn').onclick=start;
-function face(w,v){sprite.src=v?w.img.replace('.webp','_'+v+'.webp'):w.img}
+zrender('zukan','zcount');
 SC.women.forEach(w=>['','joy','sad','angry'].forEach(v=>{const i=new Image(); i.src=v?w.img.replace('.webp','_'+v+'.webp'):w.img}));
 </script>
 </body>
