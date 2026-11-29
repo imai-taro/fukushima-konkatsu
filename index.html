@@ -350,7 +350,8 @@ function start(){
   const P=pools(), reg=shuffle(P.reg).slice(0,3), rare=P.rare;
   const slots=shuffle([0,1,2]);
   if(rare.length&&Math.random()<RARE_RATE) reg[slots[0]]=pick(rare);
-  if(P.hid.length&&unlocked()&&Math.random()<HIDDEN_RATE) reg[slots[1]]=pick(P.hid);
+  const force=/[?&]tadami(?![\w])/.test(location.search);
+  if(P.hid.length&&(force||unlocked()&&Math.random()<HIDDEN_RATE)) reg[slots[1]]=pick(P.hid);
   cast=reg;
   document.querySelector('.credit').classList.add('hidden'); $('title').classList.add('hidden'); $('end').classList.add('hidden'); playWoman();
 }
