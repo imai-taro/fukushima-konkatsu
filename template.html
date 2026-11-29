@@ -138,7 +138,7 @@ const LINE = 60, LIMIT = 10, TIMEOUT_P = -10, RARE_RATE = 0.2, ZKEY = 'fkk_zukan
 const $ = id => document.getElementById(id);
 const sprite=$('sprite'), box=$('box'), nameEl=$('name'), textEl=$('text'), nextEl=$('next'), choicesEl=$('choices'), pop=$('pop');
 let cast=[], wi=0, cur=0, results=[], waiting=null, typing=null, worst=null, koku=null, fresh=[], log=[], timeouts=0;
-const HIDDEN_RATE=0.05;
+const HIDDEN_RATE=0.1;
 
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
 function pick(a){return a[Math.random()*a.length|0]}
