@@ -284,6 +284,7 @@ async function kokuhaku(){
 }
 
 function rank(n){
+  if(koku&&koku.cursed) return '裏切者';
   if(koku&&koku.ok) return n===3?'伝説の婚活王':'恋が実った地元通';
   return ['壁の花','顔見知り止まり','頼れる地元通','伝説の婚活王'][n];
 }
