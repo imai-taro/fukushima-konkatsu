@@ -1,0 +1,4 @@
+img/src/
+build/
+verify.json
+__pycache__/
