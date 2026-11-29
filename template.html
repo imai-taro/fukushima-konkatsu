@@ -67,6 +67,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .zcount{margin-top:20px;font-size:13px;color:var(--gold);letter-spacing:.06em}
 .note{margin-top:14px;font-size:14px;line-height:1.7;color:var(--ink)}
 .note.worst{color:var(--sub);font-size:13px}
+.note.secret{color:var(--gold);font-weight:600}
+.mines{font-size:12px}
 .hidden{display:none!important}
 .credit{position:absolute;right:10px;bottom:4px;font-size:10px;color:rgba(255,255,255,.5);z-index:2}
 @media (max-width:820px){
@@ -119,6 +121,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
       <div class="big"><span id="okNum">0</span><small>/ 3人と連絡先交換</small></div>
       <ul class="list" id="resList"></ul>
       <p class="note" id="kokuRes"></p>
+      <p class="note secret" id="secret"></p>
+      <ul class="list mines" id="mines"></ul>
       <p class="note worst" id="worst"></p>
       <div class="zcount" id="zcount2"></div>
       <div class="zukan" id="zukan2"></div>
@@ -133,7 +137,8 @@ const SC = __SCENARIO__;
 const LINE = 60, LIMIT = 10, TIMEOUT_P = -10, RARE_RATE = 0.2, ZKEY = 'fkk_zukan_v1';
 const $ = id => document.getElementById(id);
 const sprite=$('sprite'), box=$('box'), nameEl=$('name'), textEl=$('text'), nextEl=$('next'), choicesEl=$('choices'), pop=$('pop');
-let cast=[], wi=0, cur=0, results=[], waiting=null, typing=null, worst=null, koku=null, fresh=[];
+let cast=[], wi=0, cur=0, results=[], waiting=null, typing=null, worst=null, koku=null, fresh=[], log=[], timeouts=0;
+const HIDDEN_RATE=0.05;
 
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
 function pick(a){return a[Math.random()*a.length|0]}
@@ -156,15 +161,17 @@ box.addEventListener('click',()=>waiting&&waiting());
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&waiting){e.preventDefault();waiting()}});
 
 // ---- 図鑑（連絡先を交換した人をブラウザに記録）----
+function pools(){const W=SC.women; return {reg:W.filter(w=>!w.rare&&!w.hidden), rare:W.filter(w=>w.rare&&!w.hidden), hid:W.filter(w=>w.hidden)}}
+function unlocked(){const got=zload(); return pools().reg.every(w=>got.includes(w.id))}
 function zload(){try{return JSON.parse(localStorage.getItem(ZKEY))||[]}catch(e){return []}}
 function zsave(a){try{localStorage.setItem(ZKEY,JSON.stringify(a))}catch(e){}}
 function zrender(gridId,countId){
-  const got=zload(), reg=SC.women.filter(w=>!w.rare), rare=SC.women.filter(w=>w.rare);
-  const n=reg.filter(w=>got.includes(w.id)).length, nr=rare.filter(w=>got.includes(w.id)).length;
-  $(countId).textContent=`連絡先帳 ${n} / ${reg.length}人`+(nr?`　＋レア ${nr}人`:'');
-  $(gridId).innerHTML=[...reg,...rare].map(w=>{
+  const got=zload(), {reg,rare,hid}=pools(), open=unlocked();
+  const n=reg.filter(w=>got.includes(w.id)).length, nr=rare.filter(w=>got.includes(w.id)).length, nh=hid.filter(w=>got.includes(w.id)).length;
+  $(countId).textContent=`連絡先帳 ${n} / ${reg.length}人`+(nr?`　＋レア ${nr}人`:'')+(nh?`　＋隠し ${nh}人`:open?'　……誰かの気配がする':'');
+  $(gridId).innerHTML=[...reg,...rare,...(open?hid:[])].map(w=>{
     const g=got.includes(w.id);
-    if(w.rare&&!g) return `<span class="rare">？？？</span>`;
+    if((w.rare||w.hidden)&&!g) return `<span class="rare">？？？</span>`;
     return `<span class="${g?'got':''}${w.rare?' rare':''}${fresh.includes(w.id)?' new':''}">${g?w.name:'？？？'}<br>${w.from}</span>`;
   }).join('');
 }
@@ -183,7 +190,7 @@ async function playWoman(){
   $('who').textContent=`${wi+1}人目 / ${cast.length}人`;
   meter();
   sprite.classList.remove('on'); face(w,'');
-  await say('', w.rare?'……あまり見かけない雰囲気の人がやってきた。':wi===0?'司会「それでは、最初のトークタイムです。どうぞ！」':'席替えの時間。次の人がやってきた。');
+  await say('', w.hidden?'……会場の照明が、すこし落ちた。どこからか、雪の匂いがする。':w.rare?'……あまり見かけない雰囲気の人がやってきた。':wi===0?'司会「それでは、最初のトークタイムです。どうぞ！」':'席替えの時間。次の人がやってきた。');
   sprite.classList.add('on');
   const qs=w.gamble?[w.qs[0], ...shuffle(w.qs.slice(1)).slice(0,2)]:[w.qs[0], ...shuffle([pick(w.qs.slice(1)), pick(w.cq)])];
   for(const q of qs) await ask(w,q);
@@ -212,7 +219,7 @@ function ask(w,q,opt={}){
       timer=setTimeout(async()=>{
         choicesEl.innerHTML=''; clearTimeout(late);
         cur+=TIMEOUT_P; popNum(TIMEOUT_P); face(w,'sad'); shake();
-        note(w,'……（無言）',TIMEOUT_P);
+        note(w,'……（無言）',TIMEOUT_P); timeouts++; log.push({w,t:'……（無言）',kind:'timeout',p:TIMEOUT_P});
         await say(w.name, pick(['……あの、聞いてます？','……えっと、緊張してます？','……（気まずい沈黙が流れた）']), `<span class="why">${TIMEOUT_P}点　時間切れ。会話の間が空きすぎた</span>`);
         res(null);
       },LIMIT*1000);
@@ -222,7 +229,7 @@ function ask(w,q,opt={}){
       b.onclick=async()=>{
         clearTimeout(timer); clearTimeout(late);
         choicesEl.innerHTML='';
-        if(!opt.noScore){cur+=c.p; popNum(c.p)}
+        if(!opt.noScore){cur+=c.p; popNum(c.p); log.push({w,t:c.t,kind:c.kind,p:c.p})}
         note(w,c.t,c.p);
         face(w, c.p>=q.max?'joy':c.p>0?'':c.p>-30?'sad':'angry'); if(c.p<0) shake();
         if(opt.override){face(w,'angry'); shake(); await say(w.name, opt.override); res(c); return}
@@ -251,6 +258,15 @@ const CURSE={
  inawashiro:'福島市と郡山、両方と交換してましたよね。……二兎を追う者は一兎も得ず。部活で習いました',
  shimogo:'福島市と郡山の方、どちらとも……。都会の方は、そういうものなのでしょうか',
 };
+const DATESOMA={
+ date:'相馬の荒さんとも交換してたでしょ。……伊達と相馬が戦国の頃から張り合ってきたの、知ってる？ そこだけは、無理',
+ soma:'伊達の菅野さんとも交換してたよね！？ 相馬と伊達だよ！？ 戦国の頃から、そこだけは譲れないんだから！',
+};
+const RIVALS=[
+ {pair:['yamada','sato'], lines:null, title:'裏切者', bara:'福島市と郡山の両方に手を出したことが、バレていた。', res:'告白は玉砕 ── 福島市と郡山の両方に手を出したのがバレた', share:'福島市と郡山の両方に手を出して、告白が玉砕しました', d:'福島市と郡山、県内の二大都市を両天秤にかけた'},
+ {pair:['date','soma'], lines:DATESOMA, title:'戦国の火種', bara:'伊達と相馬の両方に手を出したことが、バレていた。', res:'告白は玉砕 ── 伊達と相馬の両方に手を出したのがバレた', share:'伊達と相馬の両方に手を出して、告白が玉砕しました', d:'戦国以来の因縁、伊達と相馬を両天秤にかけた',
+  why:'伊達と相馬、両方の人と連絡先を交換すると、その2人への告白は通らない。伊達氏と相馬氏は戦国時代に何十年も領地を争った間柄。400年たっても気まずいものは気まずい'},
+];
 const CURSE_WHY='福島市と郡山市、両方の人と連絡先を交換すると、告白はどうやっても通らない。県内の二大都市を両天秤にかけた罪は重い';
 function choose(labels){
   return new Promise(res=>{
@@ -271,20 +287,39 @@ async function kokuhaku(){
       const w=oks[i].w;
       sprite.classList.remove('on'); face(w,''); await sleep(200); sprite.classList.add('on');
       await say(w.name, 'あ……来てくれたんですね。最後にひとつ、聞いてもいいですか？');
-      const cursed=['yamada','sato'].includes(w.id)&&['yamada','sato'].every(id=>results.some(r=>r.ok&&r.w.id===id));
-      const c=await ask(w, w.kokuhaku, {noTimer:true, noScore:true, override:cursed?CURSE[w.id]:null});
+      const cursed=RIVALS.find(v=>v.pair.includes(w.id)&&v.pair.every(id=>results.some(r=>r.ok&&r.w.id===id)))||null;
+      const c=await ask(w, w.kokuhaku, {noTimer:true, noScore:true, override:cursed?(cursed.lines||CURSE)[w.id]:null});
       const ok=!cursed&&c.p>=w.kokuhaku.max;
       koku={name:w.name, from:w.from, ok, cursed};
       if(!cursed) face(w, ok?'joy':c.p>-30?'sad':'angry');
-      await say('', ok?`${w.name}と、お付き合いすることになった。`:cursed?'福島市と郡山の両方に手を出したことが、バレていた。':`${w.name}には、やんわり断られてしまった。`, `<span class="why">${esc(cursed?CURSE_WHY:c.why)}</span>`);
+      await say('', ok?`${w.name}と、お付き合いすることになった。`:cursed?cursed.bara:`${w.name}には、やんわり断られてしまった。`, `<span class="why">${esc(cursed?(cursed.why||CURSE_WHY):c.why)}</span>`);
       sprite.classList.remove('on'); await sleep(400);
     }
+  }
+  if(timeouts>=3){
+    sprite.classList.remove('on');
+    await say('', '司会「……お客様、大丈夫ですか？」');
   }
   finish();
 }
 
+const REGION={浜通り:['suzuki','minamisoma','soma'], 会津:['watanabe','kitakata','inawashiro','shimogo','tadami']};
+function region(id){return Object.keys(REGION).find(k=>REGION[k].includes(id))||'中通り'}
+function secret(){
+  const ok=results.filter(r=>r.ok).map(r=>r.w.id), has=id=>ok.includes(id);
+  if(koku&&koku.cursed) return {title:koku.cursed.title, d:koku.cursed.d};
+  if(log.length&&log.every(x=>x.kind==='trap')) return {title:'歩く地雷原', d:'全部の質問で、いちばん踏んではいけない返しを選んだ'};
+  if(timeouts>=3) return {title:'沈黙の男', d:`${timeouts}回、何も言えずに時間切れになった`};
+  if(has('kitakata')&&has('endo')) return {title:'ラーメン二刀流', d:'喜多方と白河、ラーメンの二大産地の両方と連絡先を交換した'};
+  if(ok.length===3){
+    const rs=new Set(ok.map(region));
+    if(rs.size===3) return {title:'ふくしまの架け橋', d:'浜通り・中通り・会津、3つの地方すべての人と連絡先を交換した'};
+    if(ok.every(id=>region(id)==='会津')) return {title:'会津藩士', d:'会津の人3人と連絡先を交換した。ならぬものは、ならぬのです'};
+  }
+  return null;
+}
 function rank(n){
-  if(koku&&koku.cursed) return '裏切者';
+  const s=secret(); if(s) return s.title;
   if(koku&&koku.ok) return n===3?'伝説の婚活王':'恋が実った地元通';
   return ['壁の花','顔見知り止まり','頼れる地元通','伝説の婚活王'][n];
 }
@@ -293,21 +328,29 @@ function finish(){
   const n=results.filter(r=>r.ok).length;
   const got=zload(); fresh=results.filter(r=>r.ok&&!got.includes(r.w.id)).map(r=>r.w.id); zsave([...got,...fresh]);
   $('okNum').textContent=n; $('rankName').textContent=rank(n);
-  $('resList').innerHTML=results.map(r=>`<li><span>${r.name}（${r.from}）${r.w.rare?' ★レア':''}</span><span class="${r.ok?'ok':'ng'}">${r.score}点 ${r.ok?'交換成立':'ならず'}</span></li>`).join('');
-  $('kokuRes').textContent=koku?(koku.ok?`告白成功 ── ${koku.name}（${koku.from}）とお付き合いスタート`:(koku.cursed?'告白は玉砕 ── 福島市と郡山の両方に手を出したのがバレた':`告白は玉砕 ── ${koku.name}（${koku.from}）`)):'';
-  $('worst').textContent=worst&&worst.p<0?`今日いちばんの失言：「${worst.t}」（${worst.name}に ${worst.p}点）`:'';
+  $('resList').innerHTML=results.map(r=>`<li><span>${r.name}（${r.from}）${r.w.hidden?' ❄隠し':r.w.rare?' ★レア':''}</span><span class="${r.ok?'ok':'ng'}">${r.score}点 ${r.ok?'交換成立':'ならず'}</span></li>`).join('');
+  $('kokuRes').textContent=koku?(koku.ok?`告白成功 ── ${koku.name}（${koku.from}）とお付き合いスタート`:(koku.cursed?koku.cursed.res:`告白は玉砕 ── ${koku.name}（${koku.from}）`)):'';
+  const s=secret();
+  $('secret').textContent=s?`隠し称号「${s.title}」 ── ${s.d}`:'';
+  const mine=s&&s.title==='歩く地雷原';
+  $('mines').innerHTML=mine?log.map(x=>`<li><span>「${esc(x.t)}」</span><span class="ng">${x.w.name} ${x.p}点</span></li>`).join(''):'';
+  $('mines').style.display=mine?'':'none';
+  $('worst').textContent=mine?'':worst&&worst.p<0?`今日いちばんの失言：「${worst.t}」（${worst.name}に ${worst.p}点）`:'';
   zrender('zukan2','zcount2');
   const url=location.href.split('#')[0].split('?')[0];
   let text=`福島県 婚活地元トークで ${n}/3人と連絡先交換しました【${rank(n)}】`;
-  if(koku) text+=koku.ok?`\n${koku.from}の${koku.name}に告白して成功！`:(koku.cursed?'\n福島市と郡山の両方に手を出して、告白が玉砕しました':`\n${koku.from}の${koku.name}に告白して玉砕`);
-  if(worst&&worst.p<0) text+=`\n最悪の一言：「${worst.t}」で${worst.name}を${worst.p<=-30?'怒らせました':'がっかりさせました'}`;
+  if(koku) text+=koku.ok?`\n${koku.from}の${koku.name}に告白して成功！`:(koku.cursed?'\n'+koku.cursed.share:`\n${koku.from}の${koku.name}に告白して玉砕`);
+  if(s) text+=`\n隠し称号「${s.title}」を獲得`;
+  if(worst&&worst.p<0&&!mine) text+=`\n最悪の一言：「${worst.t}」で${worst.name}を${worst.p<=-30?'怒らせました':'がっかりさせました'}`;
   $('xpost').href=`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
   document.querySelector('.credit').classList.remove('hidden'); $('end').classList.remove('hidden');
 }
 function start(){
-  wi=0; results=[]; worst=null; koku=null; fresh=[];
-  const reg=shuffle(SC.women.filter(w=>!w.rare)).slice(0,3), rare=SC.women.filter(w=>w.rare);
-  if(rare.length&&Math.random()<RARE_RATE) reg[Math.random()*3|0]=pick(rare);
+  wi=0; results=[]; worst=null; koku=null; fresh=[]; log=[]; timeouts=0;
+  const P=pools(), reg=shuffle(P.reg).slice(0,3), rare=P.rare;
+  const slots=shuffle([0,1,2]);
+  if(rare.length&&Math.random()<RARE_RATE) reg[slots[0]]=pick(rare);
+  if(P.hid.length&&unlocked()&&Math.random()<HIDDEN_RATE) reg[slots[1]]=pick(P.hid);
   cast=reg;
   document.querySelector('.credit').classList.add('hidden'); $('title').classList.add('hidden'); $('end').classList.add('hidden'); playWoman();
 }
